@@ -382,6 +382,10 @@ class BuilderConfig(AppConfig):
             CreateRowWorkflowActionType,
             DeleteRowWorkflowActionType,
             GoogleGmailSendEmailWorkflowActionType,
+            GoogleDocsCreateDocumentWorkflowActionType,
+            GoogleDocsAppendTextWorkflowActionType,
+            GoogleDocsReplaceTextWorkflowActionType,
+            GoogleDocsCreateFromTemplateWorkflowActionType,
             LocalBaserowCreateRowsWorkflowActionType,
             LocalBaserowUpdateRowsWorkflowActionType,
             LogoutWorkflowActionType,
@@ -419,6 +423,10 @@ class BuilderConfig(AppConfig):
         builder_workflow_action_type_registry.register(
             GoogleGmailSendEmailWorkflowActionType()
         )
+        builder_workflow_action_type_registry.register(GoogleDocsCreateDocumentWorkflowActionType())
+        builder_workflow_action_type_registry.register(GoogleDocsAppendTextWorkflowActionType())
+        builder_workflow_action_type_registry.register(GoogleDocsReplaceTextWorkflowActionType())
+        builder_workflow_action_type_registry.register(GoogleDocsCreateFromTemplateWorkflowActionType())
 
         from .elements.collection_field_types import (
             BooleanCollectionFieldType,

@@ -12,6 +12,11 @@ import automationWorkflowNodeStore from '@baserow/modules/automation/store/autom
 import automationHistoryStore from '@baserow/modules/automation/store/automationHistory'
 import {
   GoogleGmailSendEmailActionNodeType,
+  GoogleDocsCreateDocumentActionNodeType, GoogleDocsDocumentUpdatedTriggerNodeType, GoogleDocsDocumentCreatedTriggerNodeType,
+  GoogleDocsReadDocumentActionNodeType,
+  GoogleDocsAppendTextActionNodeType,
+  GoogleDocsReplaceTextActionNodeType,
+  GoogleDocsCreateFromTemplateActionNodeType,
   LocalBaserowCreateRowActionNodeType,
   LocalBaserowCreateRowsActionNodeType,
   LocalBaserowUpdateRowActionNodeType,
@@ -150,6 +155,13 @@ export default defineNuxtPlugin({
     $registry.register('node', new CoreStartWorkflowActionNodeType(context))
     $registry.register('node', new SlackWriteMessageActionNodeType(context))
     $registry.register('node', new GoogleGmailSendEmailActionNodeType(context))
+    $registry.register('node', new GoogleDocsCreateDocumentActionNodeType(context))
+    $registry.register('node', new GoogleDocsDocumentUpdatedTriggerNodeType(context))
+    $registry.register('node', new GoogleDocsDocumentCreatedTriggerNodeType(context))
+    $registry.register('node', new GoogleDocsReadDocumentActionNodeType(context))
+    $registry.register('node', new GoogleDocsAppendTextActionNodeType(context))
+    $registry.register('node', new GoogleDocsReplaceTextActionNodeType(context))
+    $registry.register('node', new GoogleDocsCreateFromTemplateActionNodeType(context))
     $registry.register('node', new LocalBaserowDeleteRowActionNodeType(context))
     $registry.register('node', new LocalBaserowGetRowActionNodeType(context))
     $registry.register('node', new LocalBaserowListRowsActionNodeType(context))

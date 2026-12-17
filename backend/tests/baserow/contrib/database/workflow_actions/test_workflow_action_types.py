@@ -40,6 +40,10 @@ def test_every_type_is_registered():
         "smtp_email",
         "slack_write_message",
         "google_gmail_send_email",
+        "google_docs_create_document",
+        "google_docs_append_text",
+        "google_docs_replace_text",
+        "google_docs_create_from_template",
         "start_workflow",
     }
 

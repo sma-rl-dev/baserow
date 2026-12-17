@@ -193,6 +193,13 @@ def test_only_services_that_reach_outside_are_external():
 
     assert external == {
         "google_gmail_send_email",
+        "google_docs_create_document",
+        "google_docs_document_updated",
+        "google_docs_document_created",
+        "google_docs_read_document",
+        "google_docs_append_text",
+        "google_docs_replace_text",
+        "google_docs_create_from_template",
         "http_request",
         "http_get",
         "smtp_email",

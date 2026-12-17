@@ -1,3 +1,4 @@
+import {GoogleDocsCreateDocumentServiceType, GoogleDocsDocumentUpdatedTriggerServiceType, GoogleDocsDocumentCreatedTriggerServiceType,GoogleDocsReadDocumentServiceType,GoogleDocsAppendTextServiceType,GoogleDocsReplaceTextServiceType,GoogleDocsCreateFromTemplateServiceType} from '@baserow/modules/integrations/google/docsServiceTypes'
 import { GoogleIntegrationType } from '@baserow/modules/integrations/google/integrationTypes'
 import { GoogleGmailSendEmailServiceType } from '@baserow/modules/integrations/google/serviceTypes'
 import { defineNuxtPlugin } from '#app'
@@ -56,6 +57,13 @@ export default defineNuxtPlugin({
     $registry.register('integration', new HTTPAuthIntegrationType(context))
     $registry.register('integration', new GoogleIntegrationType(context))
     $registry.register('service', new GoogleGmailSendEmailServiceType(context))
+    $registry.register('service', new GoogleDocsCreateDocumentServiceType(context))
+    $registry.register('service', new GoogleDocsDocumentUpdatedTriggerServiceType(context))
+    $registry.register('service', new GoogleDocsDocumentCreatedTriggerServiceType(context))
+    $registry.register('service', new GoogleDocsReadDocumentServiceType(context))
+    $registry.register('service', new GoogleDocsAppendTextServiceType(context))
+    $registry.register('service', new GoogleDocsReplaceTextServiceType(context))
+    $registry.register('service', new GoogleDocsCreateFromTemplateServiceType(context))
     $registry.register('integration', new AIIntegrationType(context))
     $registry.register('integration', new SlackBotIntegrationType(context))
     $registry.register('integration', new MicrosoftIntegrationType(context))

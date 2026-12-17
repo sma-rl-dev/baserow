@@ -107,6 +107,10 @@ import {
 } from '@baserow/modules/builder/themeConfigBlockTypes'
 import {
   GoogleGmailSendEmailWorkflowActionType,
+  GoogleDocsCreateDocumentWorkflowActionType,
+  GoogleDocsAppendTextWorkflowActionType,
+  GoogleDocsReplaceTextWorkflowActionType,
+  GoogleDocsCreateFromTemplateWorkflowActionType,
   CreateRowWorkflowActionType,
   NotificationWorkflowActionType,
   OpenPageWorkflowActionType,
@@ -406,6 +410,10 @@ export default defineNuxtPlugin({
       'workflowAction',
       new GoogleGmailSendEmailWorkflowActionType(context)
     )
+    $registry.register('workflowAction', new GoogleDocsCreateDocumentWorkflowActionType(context))
+    $registry.register('workflowAction', new GoogleDocsAppendTextWorkflowActionType(context))
+    $registry.register('workflowAction', new GoogleDocsReplaceTextWorkflowActionType(context))
+    $registry.register('workflowAction', new GoogleDocsCreateFromTemplateWorkflowActionType(context))
 
     $registry.register(
       'collectionField',

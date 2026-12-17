@@ -389,6 +389,10 @@ import {
 import { searchTypeRegistry } from '@baserow/modules/core/search/types/registry'
 import {
   GoogleGmailSendEmailWorkflowActionType,
+  GoogleDocsCreateDocumentWorkflowActionType,
+  GoogleDocsAppendTextWorkflowActionType,
+  GoogleDocsReplaceTextWorkflowActionType,
+  GoogleDocsCreateFromTemplateWorkflowActionType,
   OpenUrlWorkflowActionType,
   LocalBaserowCreateRowWorkflowActionType,
   LocalBaserowUpdateRowWorkflowActionType,
@@ -1191,6 +1195,10 @@ export default defineNuxtPlugin({
       'databaseWorkflowActionType',
       new GoogleGmailSendEmailWorkflowActionType(context)
     )
+    $registry.register('databaseWorkflowActionType', new GoogleDocsCreateDocumentWorkflowActionType(context))
+    $registry.register('databaseWorkflowActionType', new GoogleDocsAppendTextWorkflowActionType(context))
+    $registry.register('databaseWorkflowActionType', new GoogleDocsReplaceTextWorkflowActionType(context))
+    $registry.register('databaseWorkflowActionType', new GoogleDocsCreateFromTemplateWorkflowActionType(context))
     $registry.register(
       'databaseWorkflowActionType',
       new CoreStartWorkflowWorkflowActionType(context)

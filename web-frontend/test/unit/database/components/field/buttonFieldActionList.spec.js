@@ -91,6 +91,10 @@ describe('ButtonFieldActionList', () => {
       'local_baserow_delete_row',
       'slack_write_message',
       'google_gmail_send_email',
+      'google_docs_create_document',
+      'google_docs_append_text',
+      'google_docs_replace_text',
+      'google_docs_create_from_template',
       'start_workflow',
     ])
     // `$t` returns the key in the test env, so the name is checked against
@@ -516,6 +520,10 @@ describe('ButtonFieldActionList', () => {
         'local_baserow_delete_row',
         'slack_write_message',
         'google_gmail_send_email',
+        'google_docs_create_document',
+        'google_docs_append_text',
+        'google_docs_replace_text',
+        'google_docs_create_from_template',
         'start_workflow',
       ])
     })
