@@ -1,0 +1,194 @@
+# tester-env compose stack for Baserow 2.4.3.
+#
+# Mirrors upstream's production topology (Caddy -> backend + web-frontend,
+# celery worker, pgvector Postgres, Redis) but builds both application images
+# from this checkout instead of pulling baserow/backend and
+# baserow/web-frontend. Driven by ./tester-env, which supplies every variable
+# below; do not start this file directly.
+#
+# Caddy is required: the browser talks to the API on the same origin as the
+# SPA (PUBLIC_BACKEND_URL), and Caddy routes /api, /ws, /mcp, /assistant and
+# /media to the backend. Only Caddy publishes a host port.
+#
+# Isolation: ./tester-env picks a per-run compose project name, so the
+# pgdata/media volumes are scoped to the run and `compose down -v` is a full
+# reset. Images are shared across runs and named from IMAGE_NAME.
+
+name: ${COMPOSE_PROJECT_NAME:-tester-env-baserow}
+
+x-backend-environment: &backend-environment
+  SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required}
+  DATABASE_USER: baserow
+  DATABASE_PASSWORD: ${DATABASE_PASSWORD:?DATABASE_PASSWORD is required}
+  DATABASE_NAME: baserow
+  DATABASE_HOST: db
+  DATABASE_PORT: "5432"
+  REDIS_URL: redis://redis:6379
+  # Single browser origin: the same URL is used for the SPA, the API and media
+  # so Caddy can route by path. PUBLIC_* default to BASEROW_PUBLIC_URL.
+  BASEROW_PUBLIC_URL: ${APP_URL:?APP_URL is required}
+  PRIVATE_BACKEND_URL: http://backend:8000
+  MEDIA_URL: ${APP_URL:?APP_URL is required}/media/
+  # Also accept the locally probed origin (127.0.0.1/localhost) through Caddy.
+  BASEROW_EXTRA_PUBLIC_URLS: ${BASEROW_EXTRA_PUBLIC_URLS:-}
+  # Fixed bootstrap: pre-migrated dump + deterministic staff users, no
+  # template applications, no license-authority wait.
+  DJANGO_SETTINGS_MODULE: baserow.config.settings.tester_env
+  MIGRATE_ON_STARTUP: "true"
+  SYNC_TEMPLATES_ON_STARTUP: "false"
+  BASEROW_TRIGGER_SYNC_TEMPLATES_AFTER_MIGRATION: "false"
+  BASEROW_DEPLOYMENT_ENV: tester-env
+  BASEROW_BACKEND_DEBUG: "off"
+  # Keep the environment offline: no telemetry/analytics backend.
+  POSTHOG_PROJECT_API_KEY: ""
+
+x-frontend-environment: &frontend-environment
+  BASEROW_PUBLIC_URL: ${APP_URL:?APP_URL is required}
+  PRIVATE_BACKEND_URL: http://backend:8000
+  PUBLIC_BACKEND_URL: ${APP_URL:?APP_URL is required}
+  PUBLIC_WEB_FRONTEND_URL: ${APP_URL:?APP_URL is required}
+  BASEROW_BUILDER_PREVIEW_URL: ${APP_URL:?APP_URL is required}
+  BASEROW_DISABLE_PUBLIC_URL_CHECK: "true"
+  BASEROW_DEPLOYMENT_ENV: tester-env
+  POSTHOG_PROJECT_API_KEY: ""
+
+services:
+  # The browser-facing origin. Upstream's Caddyfile is mounted read-only.
+  caddy:
+    image: caddy:2.11.4
+    restart: unless-stopped
+    environment:
+      BASEROW_CADDY_ADDRESSES: ":80"
+      PRIVATE_WEB_FRONTEND_URL: http://web-frontend:3000
+      PRIVATE_BACKEND_URL: http://backend:8000
+      BASEROW_PUBLIC_URL: ${APP_URL:?APP_URL is required}
+      BASEROW_EXTRA_PUBLIC_URLS: ${BASEROW_EXTRA_PUBLIC_URLS:-}
+      MEDIA_URL: ${APP_URL:?APP_URL is required}/media/
+      MEDIA_ROOT: /baserow/media/
+    ports:
+      - "${PORT:-18077}:80"
+    volumes:
+      - ${BASEROW_SOURCE_DIR:?BASEROW_SOURCE_DIR is required}/Caddyfile:/etc/caddy/Caddyfile:ro
+      - media:/baserow/media
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+      web-frontend:
+        condition: service_healthy
+
+  backend:
+    image: ${IMAGE_NAME:-tester-env-baserow:dev}
+    build:
+      context: .
+      dockerfile: ./backend/Dockerfile
+      target: prod
+    restart: unless-stopped
+    environment:
+      <<: *backend-environment
+    volumes:
+      - media:/baserow/media
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      media-init:
+        condition: service_completed_successfully
+    healthcheck:
+      # /api/_health/ is the public health endpoint (no DB/celery coupling);
+      # deploy additionally proves DB readiness with a real staff login.
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/api/_health/ >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 120s
+
+  web-frontend:
+    image: ${IMAGE_NAME:-tester-env-baserow:dev}-frontend
+    build:
+      context: .
+      dockerfile: ./web-frontend/Dockerfile
+      target: prod
+    restart: unless-stopped
+    environment:
+      <<: *frontend-environment
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:3000/_health/ || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 60s
+
+  # Async oracles (automation runs, import/export jobs, snapshots) need a
+  # worker. Kept small: full Django workers are the biggest memory consumer.
+  celery:
+    image: ${IMAGE_NAME:-tester-env-baserow:dev}
+    command: celery-worker
+    restart: unless-stopped
+    environment:
+      <<: *backend-environment
+      BASEROW_RUN_MINIMAL: "yes"
+      BASEROW_AMOUNT_OF_WORKERS: "2"
+    volumes:
+      - media:/baserow/media
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      media-init:
+        condition: service_completed_successfully
+    healthcheck:
+      # The prod image's baked-in healthcheck curls the gunicorn port that this
+      # container does not run, so override it with the celery one.
+      test: ["CMD-SHELL", "/baserow/backend/docker/docker-entrypoint.sh celery-worker-healthcheck"]
+      interval: 15s
+      timeout: 15s
+      retries: 5
+      start_period: 60s
+
+  # The image chowns /baserow/media at build time, but a fresh named volume
+  # mounts over it as root, so it has to be fixed before the backend writes
+  # uploads.
+  media-init:
+    image: ${IMAGE_NAME:-tester-env-baserow:dev}
+    entrypoint: ["/bin/chown", "-R", "9999:9999", "/baserow/media"]
+    user: "0"
+    restart: "no"
+    volumes:
+      - media:/baserow/media
+
+  db:
+    image: pgvector/pgvector:pg15
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: baserow
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?DATABASE_PASSWORD is required}
+      POSTGRES_DB: baserow
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U baserow -d baserow"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  redis:
+    image: redis:6
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+volumes:
+  pgdata:
+  media:
+  caddy_data:
+  caddy_config:

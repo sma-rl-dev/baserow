@@ -1,0 +1,304 @@
+#!/usr/bin/env bash
+# tester-env CLI for Baserow (baserow/baserow 2.4.3,
+# commit d897b90e9b819d4cde8b8c542f548bcdc21cd97f).
+#
+# Deploys Baserow from editable source in Docker: backend/Dockerfile target
+# prod and web-frontend/Dockerfile target prod, plus upstream's production
+# topology from docker-compose.tester-env.yml:
+#
+#   caddy         :80 published as ${PORT}; routes /api,/ws,/mcp,/assistant,
+#                 /media,/static to the backend, everything else to Nuxt
+#   backend       gunicorn (3 workers) on :8000, internal only
+#   web-frontend  Nuxt/Nitro production server on :3000, internal only
+#   celery        same backend image, celery-worker, concurrency 2
+#   db            pgvector/pgvector:pg15, internal only
+#   redis         redis:6, internal only
+#   media-init    one-shot chown of the media volume
+#
+# The database is restored from a pre-migrated pg_restore dump
+# (e2e-tests/fixtures/e2e-db.dump, upstream's own migrations-only dump) instead
+# of running the 636 migrations on every reset.
+#
+# Deterministic staff credentials come from backend/src/baserow/config/settings/
+# tester_env.py, whose post_migrate hook creates dev@baserow.io and
+# e2e@baserow.io with password 'testpassword' and pins Settings.instance_id.
+#
+# All commands accept --run-id <id> and --port <port> because scripts/rl-env
+# invokes them that way. RUN_ID scopes containers/volumes only; IMAGE_TAG scopes
+# the images.
+set -euo pipefail
+
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+COMPOSE_FILE="$SCRIPT_DIR/docker-compose.tester-env.yml"
+FIXTURES="$SCRIPT_DIR/tester-env-fixtures.py"
+
+# IMAGE_TAG is set by scripts/rl-env to a content-addressed tag so identical
+# (baseline, patch-set) combos share an image. Manual invocations get :dev.
+# The frontend image is derived from the same tag with a -frontend suffix.
+IMAGE_NAME="${IMAGE_TAG:-tester-env-baserow:dev}"
+FRONTEND_IMAGE="${IMAGE_NAME}-frontend"
+RUN_ID="${RUN_ID:-}"
+PORT="${PORT:-18077}"
+
+# Browser-visible origin contract: scripts/rl-env exports
+# TESTER_ENV_BROWSER_ORIGIN (bridge gateway + port). Baserow puts its public URL
+# into redirects, CORS and websocket handshakes, so it must match the origin the
+# runner's browser uses.
+APP_URL="${TESTER_ENV_BROWSER_ORIGIN:-http://localhost:${PORT}}"
+LOCAL_URL="http://127.0.0.1:${PORT}"
+
+# Fixed literals so reset is replayable. SECRET_KEY signs JWTs and sessions;
+# DATABASE_PASSWORD is the Postgres superuser password of the throwaway db.
+SECRET_KEY="${BASEROW_SECRET_KEY:-tester-env-baserow-secret-key-0001}"
+DATABASE_PASSWORD="${BASEROW_DATABASE_PASSWORD:-tester-env-baserow-db-password-0001}"
+
+STAFF_EMAIL="${BASEROW_STAFF_EMAIL:-dev@baserow.io}"
+STAFF_PASSWORD="${BASEROW_STAFF_PASSWORD:-testpassword}"
+
+# Pre-migrated schema dump. ``deploy/tester-env-db.dump`` is generated from
+# this tag (all migrations applied, deterministic staff users included) with
+# ``pg_dump -Fc``; upstream's migrations-only e2e dump is the fallback.
+DUMP_FILE="${BASEROW_DUMP_FILE:-}"
+if [ -z "$DUMP_FILE" ]; then
+  if [ -f "$SCRIPT_DIR/deploy/tester-env-db.dump" ]; then
+    DUMP_FILE="$SCRIPT_DIR/deploy/tester-env-db.dump"
+  else
+    DUMP_FILE="$SCRIPT_DIR/e2e-tests/fixtures/e2e-db.dump"
+  fi
+fi
+
+log() { printf '==> %s\n' "$*"; }
+die() { printf '==> ERROR: %s\n' "$*" >&2; exit 1; }
+
+refresh_names() {
+  local suffix=""
+  [ -n "$RUN_ID" ] && suffix="-$RUN_ID"
+  PROJECT_NAME="tester-env-baserow${suffix}"
+  APP_URL="${TESTER_ENV_BROWSER_ORIGIN:-http://localhost:${PORT}}"
+  LOCAL_URL="http://127.0.0.1:${PORT}"
+  # Caddy only treats a Host as a Baserow origin when it matches
+  # BASEROW_PUBLIC_URL or one of BASEROW_EXTRA_PUBLIC_URLS, so the locally
+  # probed origin has to be listed as well.
+  EXTRA_PUBLIC_URLS="http://localhost:${PORT},http://127.0.0.1:${PORT}"
+}
+
+compose() {
+  COMPOSE_PROJECT_NAME="$PROJECT_NAME" \
+  BASEROW_SOURCE_DIR="$SCRIPT_DIR" \
+  IMAGE_NAME="$IMAGE_NAME" \
+  PORT="$PORT" \
+  APP_URL="$APP_URL" \
+  BASEROW_EXTRA_PUBLIC_URLS="$EXTRA_PUBLIC_URLS" \
+  SECRET_KEY="$SECRET_KEY" \
+  DATABASE_PASSWORD="$DATABASE_PASSWORD" \
+    docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" \
+      --project-directory "$SCRIPT_DIR" "$@"
+}
+
+need_docker() {
+  command -v docker >/dev/null 2>&1 || die "docker is required"
+  command -v curl >/dev/null 2>&1 || die "curl is required"
+  command -v python3 >/dev/null 2>&1 || die "python3 is required"
+}
+
+images_present() {
+  docker image inspect "$IMAGE_NAME" >/dev/null 2>&1 &&
+    docker image inspect "$FRONTEND_IMAGE" >/dev/null 2>&1
+}
+
+wait_for_db() {
+  log "waiting for postgres"
+  local deadline=$((SECONDS + 120))
+  while [ $SECONDS -lt $deadline ]; do
+    if compose exec -T db pg_isready -U baserow -d baserow >/dev/null 2>&1; then
+      log "postgres: ready"
+      return 0
+    fi
+    sleep 2
+  done
+  compose logs --tail 60 db >&2 || true
+  die "postgres did not become ready within 120s"
+}
+
+restore_dump_if_empty() {
+  [ -f "$DUMP_FILE" ] || die "pre-migrated dump not found: $DUMP_FILE"
+  local migrated
+  migrated=$(compose exec -T db psql -U baserow -d baserow -tAc \
+    "SELECT 1 FROM pg_tables WHERE schemaname='public' AND tablename='django_migrations'" |
+    tr -d '[:space:]')
+  if [ "$migrated" = "1" ]; then
+    log "database already initialised; keeping volume data"
+    return 0
+  fi
+  log "restoring pre-migrated schema from $(basename "$DUMP_FILE")"
+  compose exec -T db psql -U baserow -d postgres -v ON_ERROR_STOP=1 -q \
+    -c "DROP DATABASE IF EXISTS baserow;" \
+    -c "CREATE DATABASE baserow OWNER baserow;"
+  compose exec -T db pg_restore -U baserow -d baserow --no-owner --no-acl \
+    --exit-on-error <"$DUMP_FILE" || die "pg_restore failed"
+  log "schema restored"
+}
+
+# Login is the real readiness signal: it proves Caddy routes /api to Django,
+# Django reached Postgres, migrations are applied and the staff users exist.
+wait_for_login() {
+  log "waiting for the deterministic staff login (${STAFF_EMAIL})"
+  local deadline=$((SECONDS + 240))
+  while [ $SECONDS -lt $deadline ]; do
+    if python3 "$FIXTURES" ready --base-url "$LOCAL_URL" \
+      --public-origin "$APP_URL" \
+      --email "$STAFF_EMAIL" --password "$STAFF_PASSWORD" >/dev/null 2>&1; then
+      log "health, staff login and SPA: OK"
+      return 0
+    fi
+    if ! compose ps --status running --services | grep -qx backend; then
+      compose logs --tail 80 backend >&2 || true
+      die "backend is not running"
+    fi
+    sleep 3
+  done
+  compose logs --tail 80 backend >&2 || true
+  compose logs --tail 40 caddy >&2 || true
+  die "staff login did not succeed within 240s"
+}
+
+cmd_deploy() {
+  need_docker
+  local rebuild="${1:-}"
+  log "image ${IMAGE_NAME} (+ ${FRONTEND_IMAGE})"
+  log "compose project ${PROJECT_NAME}, port ${PORT}, browser origin ${APP_URL}"
+  if [ "$rebuild" = "--rebuild" ] || ! images_present; then
+    log "building backend and web-frontend from source (prod targets)"
+    compose build
+  else
+    log "images already present; skipping build (pass --rebuild to force)"
+  fi
+  compose up -d db redis
+  wait_for_db
+  restore_dump_if_empty
+  compose up -d
+  wait_for_login
+  log "Baserow is up: ${APP_URL} (local ${LOCAL_URL})"
+  log "login: ${STAFF_EMAIL} / ${STAFF_PASSWORD}"
+}
+
+cmd_seed() {
+  need_docker
+  python3 "$FIXTURES" seed --base-url "$LOCAL_URL" \
+    --email "$STAFF_EMAIL" --password "$STAFF_PASSWORD" || die "seed failed"
+}
+
+cmd_verify() {
+  need_docker
+  python3 "$FIXTURES" verify --base-url "$LOCAL_URL" \
+    --public-origin "$APP_URL" \
+    --email "$STAFF_EMAIL" --password "$STAFF_PASSWORD" || die "verify failed"
+}
+
+cmd_reset() {
+  need_docker
+  log "removing ${PROJECT_NAME} containers and volumes (pgdata, media, caddy state)"
+  compose down -v --remove-orphans >/dev/null 2>&1 || true
+  log "reset complete (images preserved)"
+}
+
+cmd_stop() {
+  need_docker
+  log "stopping ${PROJECT_NAME} (volumes preserved)"
+  compose stop >/dev/null 2>&1 || true
+  log "stopped"
+}
+
+cmd_status() {
+  need_docker
+  log "project: ${PROJECT_NAME}"
+  compose ps 2>/dev/null || log "no compose state"
+  local health
+  health=$(curl -fsS --max-time 5 "$LOCAL_URL/api/_health/" 2>/dev/null || true)
+  log "backend /api/_health/: ${health:-unreachable}"
+  log "url: ${LOCAL_URL} (browser origin ${APP_URL})"
+  log "login: ${STAFF_EMAIL} / ${STAFF_PASSWORD}"
+  log "images: ${IMAGE_NAME}, ${FRONTEND_IMAGE}"
+}
+
+cmd_logs() {
+  need_docker
+  local service="${1:-}"
+  if [ -n "$service" ]; then
+    compose logs -f --tail=200 "$service"
+  else
+    compose logs -f --tail=100
+  fi
+}
+
+usage() {
+  cat <<EOF
+Usage: ./tester-env <command> [--run-id ID] [--port PORT]
+
+Commands:
+  deploy   Build backend + web-frontend from source, restore the pre-migrated
+           schema dump, start caddy/backend/web-frontend/celery/db/redis and
+           wait for the deterministic staff login. Pass --rebuild to force a
+           rebuild even when both images already exist.
+  seed     Create the deterministic records through the REST API (see
+           tester_env_seed_data.py): workspace "Operations", database
+           "Inventory" and four related tables - Table (16 assets),
+           Suppliers (12), Purchase Orders (16), Maintenance Log (15) - with
+           select, number, date, boolean, long-text, email, phone and
+           link-to-table fields. Idempotent: rows match by primary value.
+  verify   Assert health, staff login, the workspace/database, the four
+           tables with their field types and the exact seeded rows.
+  reset    Remove this run's containers and volumes (images preserved).
+  stop     Stop this run's services, preserving volumes.
+  status   Show compose state, backend health, URL and credentials.
+  logs     Follow logs; pass a service name (caddy|backend|web-frontend|celery|db|redis).
+  help     This message.
+
+Environment:
+  IMAGE_TAG                     Content-addressed image base (scripts/rl-env);
+                                defaults to tester-env-baserow:dev. The frontend
+                                image is "<IMAGE_TAG>-frontend".
+  RUN_ID                        Scopes compose project/containers/volumes
+  PORT                          Host port for the Caddy origin (default 18077)
+  TESTER_ENV_BROWSER_ORIGIN     Browser-visible origin; becomes BASEROW_PUBLIC_URL
+  BASEROW_STAFF_EMAIL/PASSWORD  Seeded staff account (dev@baserow.io / testpassword)
+  BASEROW_DUMP_FILE             Pre-migrated pg_dump file
+                                (default deploy/tester-env-db.dump, fallback
+                                e2e-tests/fixtures/e2e-db.dump)
+
+The database is restored from the pre-migrated dump on every reset; migrations
+are never replayed from an empty database.
+EOF
+}
+
+main() {
+  local command="" positional=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --run-id) RUN_ID="${2:-}"; shift 2 ;;
+      --run-id=*) RUN_ID="${1#*=}"; shift ;;
+      --port) PORT="${2:-}"; shift 2 ;;
+      --port=*) PORT="${1#*=}"; shift ;;
+      -h|--help) usage; exit 0 ;;
+      *) positional+=("$1"); shift ;;
+    esac
+  done
+  command="${positional[0]:-help}"
+  set -- "${positional[@]:1}"
+
+  refresh_names
+
+  case "$command" in
+    deploy) cmd_deploy "${1:-}" ;;
+    seed) cmd_seed ;;
+    verify) cmd_verify ;;
+    reset) cmd_reset ;;
+    stop) cmd_stop ;;
+    status) cmd_status ;;
+    logs) cmd_logs "${1:-}" ;;
+    help) usage ;;
+    *) usage >&2; exit 2 ;;
+  esac
+}
+
+main "$@"
