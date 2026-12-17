@@ -5,19 +5,19 @@ class IntegrationsConfig(AppConfig):
     name = "baserow.contrib.integrations"
 
     def ready(self):
-        from baserow.contrib.integrations.google.docs_service_types import (
-            GoogleDocsCreateDocumentServiceType,
-            GoogleDocsDocumentUpdatedTriggerServiceType,
-            GoogleDocsDocumentCreatedTriggerServiceType,
-            GoogleDocsReadDocumentServiceType,
-            GoogleDocsAppendTextServiceType,
-            GoogleDocsReplaceTextServiceType,
-            GoogleDocsCreateFromTemplateServiceType,
-        )
         from baserow.contrib.integrations.ai.integration_types import AIIntegrationType
         from baserow.contrib.integrations.core.integration_types import (
             HTTPAuthIntegrationType,
             SMTPIntegrationType,
+        )
+        from baserow.contrib.integrations.google.docs_service_types import (
+            GoogleDocsAppendTextServiceType,
+            GoogleDocsCreateDocumentServiceType,
+            GoogleDocsCreateFromTemplateServiceType,
+            GoogleDocsDocumentCreatedTriggerServiceType,
+            GoogleDocsDocumentUpdatedTriggerServiceType,
+            GoogleDocsReadDocumentServiceType,
+            GoogleDocsReplaceTextServiceType,
         )
         from baserow.contrib.integrations.google.integration_types import (
             GoogleIntegrationType,

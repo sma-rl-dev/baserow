@@ -1,18 +1,19 @@
 # Google integration setup
 
-Google integrations connect accounts for Gmail actions. They use Baserow's
+Google integrations connect accounts for Gmail, Google Drive and
+[Google Docs actions and triggers](google-docs.md). They use Baserow's
 [shared OAuth account integration](oauth-account-integrations.md), including sign-in,
 reconnection, token refresh, permissions, and the lifecycle of copied connections.
 Calendar actions, attachments, replies and sender aliases are not supported.
 
 ## Enable the feature
 
-Google integrations and Gmail actions are disabled by default. Add
+Google integrations and their services are disabled by default. Add
 `google-integration` to `FEATURE_FLAGS` on the backend, workers and frontend,
 then restart them. Preserve any other enabled flags. `FEATURE_FLAGS=*` also
-includes Google/Gmail, so remove the wildcard to disable this feature.
+includes Google integrations, so remove the wildcard to disable this feature.
 
-Turning the flag off hides Google/Gmail from creation menus and prevents account
+Turning the flag off hides Google integrations from creation menus and prevents account
 creation, OAuth sign-in and sending through existing integrations. Saved
 integrations and workflows remain stored for when the flag is enabled again.
 
