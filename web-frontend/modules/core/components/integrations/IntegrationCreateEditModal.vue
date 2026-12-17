@@ -144,6 +144,7 @@ export default {
       this.typeValues = null
       await this.$nextTick()
       this.initialValues = this.$refs.form?.getFormValues() ?? null
+      this.typeValues = this.initialValues
     },
     getDefaultIntegrationValues() {
       const name = getNextAvailableNameInSequence(
