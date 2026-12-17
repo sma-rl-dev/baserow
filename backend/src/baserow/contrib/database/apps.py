@@ -272,6 +272,13 @@ class DatabaseConfig(AppConfig):
             CoreHTTPRequestWorkflowActionType,
             CoreSMTPEmailWorkflowActionType,
             CoreStartWorkflowWorkflowActionType,
+            GoogleDriveCopyFileWorkflowActionType,
+            GoogleDriveCreateFolderWorkflowActionType,
+            GoogleDriveDownloadFileWorkflowActionType,
+            GoogleDriveExportFileWorkflowActionType,
+            GoogleDriveGetFileWorkflowActionType,
+            GoogleDriveListFilesWorkflowActionType,
+            GoogleDriveUploadFileWorkflowActionType,
             GoogleGmailSendEmailWorkflowActionType,
             GoogleDocsCreateDocumentWorkflowActionType,
             GoogleDocsAppendTextWorkflowActionType,
@@ -310,6 +317,27 @@ class DatabaseConfig(AppConfig):
         database_workflow_action_type_registry.register(GoogleDocsAppendTextWorkflowActionType())
         database_workflow_action_type_registry.register(GoogleDocsReplaceTextWorkflowActionType())
         database_workflow_action_type_registry.register(GoogleDocsCreateFromTemplateWorkflowActionType())
+        database_workflow_action_type_registry.register(
+            GoogleDriveListFilesWorkflowActionType()
+        )
+        database_workflow_action_type_registry.register(
+            GoogleDriveGetFileWorkflowActionType()
+        )
+        database_workflow_action_type_registry.register(
+            GoogleDriveDownloadFileWorkflowActionType()
+        )
+        database_workflow_action_type_registry.register(
+            GoogleDriveExportFileWorkflowActionType()
+        )
+        database_workflow_action_type_registry.register(
+            GoogleDriveUploadFileWorkflowActionType()
+        )
+        database_workflow_action_type_registry.register(
+            GoogleDriveCopyFileWorkflowActionType()
+        )
+        database_workflow_action_type_registry.register(
+            GoogleDriveCreateFolderWorkflowActionType()
+        )
         database_workflow_action_type_registry.register(
             CoreStartWorkflowWorkflowActionType()
         )

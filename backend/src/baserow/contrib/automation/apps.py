@@ -32,6 +32,15 @@ class AutomationConfig(AppConfig):
             CoreSMTPEmailActionNodeType,
             CoreStartWorkflowActionNodeType,
             CoreWaitActionNodeType,
+            GoogleDriveCopyFileActionNodeType,
+            GoogleDriveCreateFolderActionNodeType,
+            GoogleDriveDownloadFileActionNodeType,
+            GoogleDriveExportFileActionNodeType,
+            GoogleDriveGetFileActionNodeType,
+            GoogleDriveListFilesActionNodeType,
+            GoogleDriveNewFileTriggerNodeType,
+            GoogleDriveUpdatedFileTriggerNodeType,
+            GoogleDriveUploadFileActionNodeType,
             GoogleGmailSendEmailActionNodeType,
             GoogleDocsCreateDocumentActionNodeType,
             GoogleDocsDocumentUpdatedTriggerNodeType,
@@ -259,6 +268,15 @@ class AutomationConfig(AppConfig):
         automation_node_type_registry.register(AIAgentActionNodeType())
         automation_node_type_registry.register(SlackWriteMessageActionNodeType())
         automation_node_type_registry.register(GoogleGmailSendEmailActionNodeType())
+        automation_node_type_registry.register(GoogleDriveListFilesActionNodeType())
+        automation_node_type_registry.register(GoogleDriveGetFileActionNodeType())
+        automation_node_type_registry.register(GoogleDriveDownloadFileActionNodeType())
+        automation_node_type_registry.register(GoogleDriveExportFileActionNodeType())
+        automation_node_type_registry.register(GoogleDriveUploadFileActionNodeType())
+        automation_node_type_registry.register(GoogleDriveCopyFileActionNodeType())
+        automation_node_type_registry.register(GoogleDriveCreateFolderActionNodeType())
+        automation_node_type_registry.register(GoogleDriveNewFileTriggerNodeType())
+        automation_node_type_registry.register(GoogleDriveUpdatedFileTriggerNodeType())
         automation_node_type_registry.register(GoogleDocsCreateDocumentActionNodeType())
         automation_node_type_registry.register(GoogleDocsDocumentUpdatedTriggerNodeType())
         automation_node_type_registry.register(GoogleDocsDocumentCreatedTriggerNodeType())

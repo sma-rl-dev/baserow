@@ -1,5 +1,16 @@
 import {GoogleDocsCreateDocumentServiceType, GoogleDocsDocumentUpdatedTriggerServiceType, GoogleDocsDocumentCreatedTriggerServiceType,GoogleDocsReadDocumentServiceType,GoogleDocsAppendTextServiceType,GoogleDocsReplaceTextServiceType,GoogleDocsCreateFromTemplateServiceType} from '@baserow/modules/integrations/google/docsServiceTypes'
 import { GoogleIntegrationType } from '@baserow/modules/integrations/google/integrationTypes'
+import {
+  GoogleDriveListFilesServiceType,
+  GoogleDriveGetFileServiceType,
+  GoogleDriveDownloadFileServiceType,
+  GoogleDriveExportFileServiceType,
+  GoogleDriveUploadFileServiceType,
+  GoogleDriveCopyFileServiceType,
+  GoogleDriveCreateFolderServiceType,
+  GoogleDriveNewFileServiceType,
+  GoogleDriveUpdatedFileServiceType,
+} from '@baserow/modules/integrations/google/driveServiceTypes'
 import { GoogleGmailSendEmailServiceType } from '@baserow/modules/integrations/google/serviceTypes'
 import { defineNuxtPlugin } from '#app'
 
@@ -57,6 +68,24 @@ export default defineNuxtPlugin({
     $registry.register('integration', new HTTPAuthIntegrationType(context))
     $registry.register('integration', new GoogleIntegrationType(context))
     $registry.register('service', new GoogleGmailSendEmailServiceType(context))
+    $registry.register('service', new GoogleDriveListFilesServiceType(context))
+    $registry.register('service', new GoogleDriveGetFileServiceType(context))
+    $registry.register(
+      'service',
+      new GoogleDriveDownloadFileServiceType(context)
+    )
+    $registry.register('service', new GoogleDriveExportFileServiceType(context))
+    $registry.register('service', new GoogleDriveUploadFileServiceType(context))
+    $registry.register('service', new GoogleDriveCopyFileServiceType(context))
+    $registry.register(
+      'service',
+      new GoogleDriveCreateFolderServiceType(context)
+    )
+    $registry.register('service', new GoogleDriveNewFileServiceType(context))
+    $registry.register(
+      'service',
+      new GoogleDriveUpdatedFileServiceType(context)
+    )
     $registry.register('service', new GoogleDocsCreateDocumentServiceType(context))
     $registry.register('service', new GoogleDocsDocumentUpdatedTriggerServiceType(context))
     $registry.register('service', new GoogleDocsDocumentCreatedTriggerServiceType(context))

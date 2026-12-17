@@ -107,6 +107,13 @@ import {
 } from '@baserow/modules/builder/themeConfigBlockTypes'
 import {
   GoogleGmailSendEmailWorkflowActionType,
+  GoogleDriveListFilesWorkflowActionType,
+  GoogleDriveGetFileWorkflowActionType,
+  GoogleDriveDownloadFileWorkflowActionType,
+  GoogleDriveExportFileWorkflowActionType,
+  GoogleDriveUploadFileWorkflowActionType,
+  GoogleDriveCopyFileWorkflowActionType,
+  GoogleDriveCreateFolderWorkflowActionType,
   GoogleDocsCreateDocumentWorkflowActionType,
   GoogleDocsAppendTextWorkflowActionType,
   GoogleDocsReplaceTextWorkflowActionType,
@@ -409,6 +416,34 @@ export default defineNuxtPlugin({
     $registry.register(
       'workflowAction',
       new GoogleGmailSendEmailWorkflowActionType(context)
+    )
+    $registry.register(
+      'workflowAction',
+      new GoogleDriveListFilesWorkflowActionType(context)
+    )
+    $registry.register(
+      'workflowAction',
+      new GoogleDriveGetFileWorkflowActionType(context)
+    )
+    $registry.register(
+      'workflowAction',
+      new GoogleDriveDownloadFileWorkflowActionType(context)
+    )
+    $registry.register(
+      'workflowAction',
+      new GoogleDriveExportFileWorkflowActionType(context)
+    )
+    $registry.register(
+      'workflowAction',
+      new GoogleDriveUploadFileWorkflowActionType(context)
+    )
+    $registry.register(
+      'workflowAction',
+      new GoogleDriveCopyFileWorkflowActionType(context)
+    )
+    $registry.register(
+      'workflowAction',
+      new GoogleDriveCreateFolderWorkflowActionType(context)
     )
     $registry.register('workflowAction', new GoogleDocsCreateDocumentWorkflowActionType(context))
     $registry.register('workflowAction', new GoogleDocsAppendTextWorkflowActionType(context))
