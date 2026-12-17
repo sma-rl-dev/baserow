@@ -195,3 +195,68 @@ fingerprints including row ids.
   companions into the run worktree: `docker-compose.tester-env.yml`,
   `tester-env-fixtures.py`, `tester_env_seed_data.py`,
   `deploy/tester-env-db.dump` and `Caddyfile` (`deploy.copy_paths`).
+
+## Fork-path proof run
+
+Executed 2026-12-17 from the fresh `apps/baserow` submodule checkout of
+`https://github.com/sma-rl-dev/baserow` (branch `tester-env-baseline`,
+commit `e7e629c70a807b9881e620d7b87e37891d2cda23`), not from the prospect
+scratch checkout. Images `tester-env-baserow:dev` (1.03 GB) and
+`tester-env-baserow:dev-frontend` (358 MB) were already present on the host;
+no rebuild was performed.
+
+```bash
+# 1. Verify the stack that was still running from the prospect checkout
+TESTER_ENV_BROWSER_ORIGIN=http://172.16.0.1:18077 ./tester-env verify   # 2 s -> verify: OK
+
+# 2. Reset (removes this project's containers + volumes, images preserved)
+./tester-env reset                                                    # 6 s
+
+# 3. Deploy from the submodule (images present -> build skipped:
+#    "images already present; skipping build (pass --rebuild to force)")
+TESTER_ENV_BROWSER_ORIGIN=http://172.16.0.1:18077 ./tester-env deploy  # 46 s
+./tester-env seed                                                      # 25 s
+TESTER_ENV_BROWSER_ORIGIN=http://172.16.0.1:18077 ./tester-env verify   # 2 s -> verify: OK
+
+# 4. Second full cycle for determinism (all timings from the submodule)
+./tester-env reset                                                     # 5 s
+TESTER_ENV_BROWSER_ORIGIN=http://172.16.0.1:18077 ./tester-env deploy   # 46 s
+./tester-env seed                                                      # 23 s
+TESTER_ENV_BROWSER_ORIGIN=http://172.16.0.1:18077 ./tester-env verify   # 2 s -> verify: OK
+```
+
+`verify` output at the end of both cycles (identical):
+
+```
+verify: login OK (dev@baserow.io)
+spa: /login OK via http://172.16.0.1:18077
+verify: workspace 'Operations' present
+verify: database 'Inventory' present
+verify: table 'Table' OK (16 rows, 8 fields, primary 'Name')
+verify: table 'Suppliers' OK (12 rows, 7 fields, primary 'Name')
+verify: table 'Purchase Orders' OK (16 rows, 8 fields, primary 'PO number')
+verify: table 'Maintenance Log' OK (15 rows, 8 fields, primary 'Entry')
+verify: OK
+```
+
+Dataset fingerprint, computed with a documented canonical recipe after each
+cycle (sha256 over compact JSON of every row of all four tables in spec
+order, rows sorted by id, each entry `{table, id, {field: normalise(value)}}`
+using `tester-env-fixtures.py`'s `normalise()`), identical across both
+fork-path cycles:
+
+```
+sha256 4273b836cf040a93754980f1d51bbbe6d9151c514bfc70b0da17592180210bce
+```
+
+The row ids are part of the fingerprint, so the identical hash also proves
+the post-reset id sequence is reproducible (3-18 in `Table`, etc.). Note:
+the earlier seed-evidence fingerprint `c2c3fa45f5bfc863...` was produced
+with an ad-hoc script that was not committed; its exact recipe could not be
+recovered, so this run pins the recipe above instead. `verify` itself
+asserts every row, every field value, field types, select-option sets and
+row counts against `tester_env_seed_data.py`, which is a strictly stronger
+content check than any hash.
+
+The stack was left running at http://172.16.0.1:18077 (login
+dev@baserow.io / testpassword) for the next pipeline step.
